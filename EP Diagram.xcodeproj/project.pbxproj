@@ -69,6 +69,7 @@
 		8E7D24CD22779DBF005A1729 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 8E7D24CB22779DBF005A1729 /* LaunchScreen.storyboard */; };
 		8E7D24E322779DBF005A1729 /* EP_DiagramUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E7D24E222779DBF005A1729 /* EP_DiagramUITests.swift */; };
 		8E80F26725BA689900B9E594 /* DiagramViewController+UIContextMenuInteractionDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E80F26625BA689900B9E594 /* DiagramViewController+UIContextMenuInteractionDelegate.swift */; };
+		8E81B59230BFC6E400BA1779 /* DiagramRGBAColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E81B59130BFC6E400BA1779 /* DiagramRGBAColor.swift */; };
 		8E8248DD23B53B55001A85F9 /* SeparatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8248DC23B53B55001A85F9 /* SeparatorView.swift */; };
 		8E856CF224EDC53D0064121F /* CGPoint+clampY.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E856CF124EDC53D0064121F /* CGPoint+clampY.swift */; };
 		8E856CF424EDC5E10064121F /* Segment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E856CF324EDC5E10064121F /* Segment.swift */; };
@@ -235,6 +236,7 @@
 		8E7D24E222779DBF005A1729 /* EP_DiagramUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EP_DiagramUITests.swift; sourceTree = "<group>"; };
 		8E7D24E422779DBF005A1729 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8E80F26625BA689900B9E594 /* DiagramViewController+UIContextMenuInteractionDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DiagramViewController+UIContextMenuInteractionDelegate.swift"; sourceTree = "<group>"; };
+		8E81B59130BFC6E400BA1779 /* DiagramRGBAColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagramRGBAColor.swift; sourceTree = "<group>"; };
 		8E8248DC23B53B55001A85F9 /* SeparatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeparatorView.swift; sourceTree = "<group>"; };
 		8E856CF124EDC53D0064121F /* CGPoint+clampY.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CGPoint+clampY.swift"; sourceTree = "<group>"; };
 		8E856CF324EDC5E10064121F /* Segment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Segment.swift; sourceTree = "<group>"; };
@@ -340,6 +342,7 @@
 		8E04C5FA256A0AB300946348 /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				8E81B59130BFC6E400BA1779 /* DiagramRGBAColor.swift */,
 				8E04C5FB256A0AD600946348 /* ImageWrapper.swift */,
 				8EDCE17E25EC0C7400B9C7B8 /* Color.swift */,
 				8ECFA03F2FDE218200696BDC /* GestureNavigationController.swift */,
@@ -811,6 +814,7 @@
 				8EADC2A924D64E1200C5D3D8 /* SampleSelector.swift in Sources */,
 				8E36B13627B054E900FFAFA6 /* Comparable+clamped.swift in Sources */,
 				8E1276DF24D4734E00AC4B8F /* HelpViewController.swift in Sources */,
+				8E81B59230BFC6E400BA1779 /* DiagramRGBAColor.swift in Sources */,
 				8E7D24C522779DBD005A1729 /* DiagramViewController.swift in Sources */,
 				8E3AD1372459CABF0085BDD4 /* LocationInLadder.swift in Sources */,
 				8E15013724F2C7CF000CF90E /* Mode.swift in Sources */,
