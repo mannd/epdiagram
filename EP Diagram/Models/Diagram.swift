@@ -37,7 +37,8 @@ struct Diagram: Codable {
     // fileVersion 2 was for app versions 1.1.0 up to 1.2.0.
     // fileVersion 3 for files created with app version of at least 1.2.0
     // fileVersion 4 for files creased with app version of at least 1.5.0
-    @DefaultCodable<FileVersion> var fileVersion: Int = FileVersion.defaultValue // 4 for app version 1.5.0 and above
+    // fileVersion 5 is crossplatform for Mac and Windows, requires app version of at least 1.7.0
+    @DefaultCodable<FileVersion> var fileVersion: Int = FileVersion.defaultValue // 5 for app version 1.7.0 and above
 
     // Version 4 fields
     @DefaultCodable<ImageScale> var imageScale: CGFloat = 1
@@ -45,7 +46,7 @@ struct Diagram: Codable {
 
     struct FileVersion: DefaultCodableStrategy {
         typealias DefaultValue = Int
-        static var defaultValue: DefaultValue { return 4 } // == fileVersion
+        static var defaultValue: DefaultValue { return 5 } // == fileVersion
     }
 
     struct ImageScale: DefaultCodableStrategy {
