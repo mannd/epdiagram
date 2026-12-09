@@ -7,7 +7,91 @@
 //
 
 import XCTest
+import Testing
 @testable import EP_Diagram
+
+@MainActor
+struct PortablePeriodColorTests {
+    @Test func preservesBothAppearances() throws {
+        let color = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.8, green: 0.6, blue: 0.4, alpha: 0.5)
+                : UIColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.75)
+        }
+        let data = try JSONEncoder().encode(Period(color: color))
+        let decoded = try JSONDecoder().decode(Period.self, from: data)
+        let restored = try DiagramRGBAColor(uiColor: decoded.color)
+        #expect(abs(restored.light.red - 0.1) < 0.00001)
+        #expect(abs(restored.light.green - 0.2) < 0.00001)
+        #expect(abs(restored.light.blue - 0.3) < 0.00001)
+        #expect(abs(restored.light.alpha - 0.75) < 0.00001)
+        #expect(abs(restored.dark.red - 0.8) < 0.00001)
+        #expect(abs(restored.dark.green - 0.6) < 0.00001)
+        #expect(abs(restored.dark.blue - 0.4) < 0.00001)
+        #expect(abs(restored.dark.alpha - 0.5) < 0.00001)
+    }
+
+    @Test func readsLegacyArchiveAndWritesPortableColor() throws {
+        let archive = try NSKeyedArchiver.archivedData(
+            withRootObject: UIColor.systemBlue, requiringSecureCoding: false)
+        let legacy: [String: Any] = [
+            "name": "Legacy", "duration": 500, "resettable": false, "offset": 0,
+            "color": archive.base64EncodedString()
+        ]
+        let period = try JSONDecoder().decode(
+            Period.self, from: JSONSerialization.data(withJSONObject: legacy))
+        let expected = try DiagramRGBAColor(uiColor: UIColor.systemBlue)
+        let actual = try DiagramRGBAColor(uiColor: period.color)
+        #expect(actual.light == expected.light)
+        #expect(actual.dark == expected.dark)
+        let saved = try JSONEncoder().encode(period)
+        let object = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        let color = try #require(object["color"] as? [String: Any])
+        #expect(color["light"] is [String: Any])
+        #expect(color["dark"] is [String: Any])
+    }
+
+    @Test func staticGrayscaleHasIdenticalAppearances() throws {
+        let original = Period(color: UIColor(white: 0.4, alpha: 0.25))
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(Period.self, from: data)
+        let color = try DiagramRGBAColor(uiColor: decoded.color)
+        #expect(color.light == color.dark)
+        #expect(abs(color.light.red - 0.4) < 0.00001)
+        #expect(abs(color.light.alpha - 0.25) < 0.00001)
+    }
+
+    @Test func rejectsInvalidPortableColor() throws {
+        let data = try JSONEncoder().encode(Period(color: .blue))
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var color = try #require(object["color"] as? [String: Any])
+        var dark = try #require(color["dark"] as? [String: Any])
+        dark["red"] = 2.0
+        color["dark"] = dark
+        object["color"] = color
+        let invalid = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(Period.self, from: invalid)
+        }
+        color.removeValue(forKey: "dark")
+        object["color"] = color
+        let missing = try JSONSerialization.data(withJSONObject: object)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(Period.self, from: missing)
+        }
+    }
+
+    @Test(arguments: [1, 2, 3, 4])
+    func savingOlderDocumentUsesVersionFive(version: Int) throws {
+        var diagram = Diagram.blankDiagram()
+        diagram.fileVersion = version
+        let document = DiagramDocument(fileURL: URL(fileURLWithPath: "/tmp/color-migration.diagram"))
+        try document.load(fromContents: JSONEncoder().encode(diagram), ofType: nil)
+        let saved = try #require(document.contents(forType: "diagram") as? Data)
+        let object = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        #expect(object["fileVersion"] as? Int == 5)
+    }
+}
 
 class PeriodTests: XCTestCase {
     private var ladderView: LadderView!

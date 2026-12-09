@@ -67,10 +67,16 @@ extension Period: Codable {
         resettable = try Bool(container.decode(Bool.self, forKey: .resettable))
         offset = try container.decode(Int.self, forKey: .offset)
 
-        let colorData = try container.decode(Data.self, forKey: .color)
-        color = try NSKeyedUnarchiver.unarchivedObject(ofClass: UIColor.self, from: colorData) ?? UIColor.black
+        // Versions 1–4 stored a base64-encoded UIColor archive. Version 5
+        // stores a JSON object; malformed objects must not fall back to an archive.
+        if let colorData = try? container.decode(Data.self, forKey: .color) {
+            color = try NSKeyedUnarchiver.unarchivedObject(ofClass: UIColor.self, from: colorData) ?? UIColor.black
+        } else {
+            color = try container.decode(DiagramRGBAColor.self, forKey: .color).makeUIColor()
+        }
     }
 
+    // Always write portable version 5 colors, including periods read from older files.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(name, forKey: .name)
@@ -78,8 +84,7 @@ extension Period: Codable {
         try container.encode(resettable, forKey: .resettable)
         try container.encode(offset, forKey: .offset)
 
-        let colorData = try NSKeyedArchiver.archivedData(withRootObject: color, requiringSecureCoding: false)
-        try container.encode(colorData, forKey: .color)
+        try container.encode(DiagramRGBAColor(uiColor: color), forKey: .color)
     }
 }
 

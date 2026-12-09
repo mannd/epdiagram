@@ -12,6 +12,8 @@ import os.log
 
 /// A Diagram contains a Ladder and possibly an image.  It is the fundamental document of EP Diagram.
 struct Diagram: Codable {
+    static let currentFileVersion = 5
+
     var name: String? // Not used except for samples.  document.name used instead.
     var longDescription: String // Not used except for samples.
 
@@ -40,13 +42,15 @@ struct Diagram: Codable {
     // fileVersion 5 is crossplatform for Mac and Windows, requires app version of at least 1.7.0
     @DefaultCodable<FileVersion> var fileVersion: Int = FileVersion.defaultValue // 5 for app version 1.7.0 and above
 
+    // Version 5 stores period colors as portable light/dark sRGB components.
+
     // Version 4 fields
     @DefaultCodable<ImageScale> var imageScale: CGFloat = 1
     @DefaultCodable<ImageContentOffset> var imageContentOffset: CGPoint = .zero
 
     struct FileVersion: DefaultCodableStrategy {
         typealias DefaultValue = Int
-        static var defaultValue: DefaultValue { return 5 } // == fileVersion
+        static var defaultValue: DefaultValue { return currentFileVersion } 
     }
 
     struct ImageScale: DefaultCodableStrategy {
