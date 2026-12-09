@@ -79,7 +79,9 @@ struct PeriodListEditor: View {
 
     private func onAdd() {
         os_log("onAdd() - PeriodListEditor", log: OSLog.action, type: .info)
-        let period = Period()
+        let colorName = UserDefaults.standard.string(forKey: Preferences.periodColorNameKey)
+        let color = colorName.flatMap { UIColor.convertColorName($0) } ?? Preferences.defaultPeriodColor
+        let period = Period(color: color)
         periodsModelController.periods.append(period)
     }
 
