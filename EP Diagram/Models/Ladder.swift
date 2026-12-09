@@ -73,6 +73,133 @@ final class Ladder: NSObject, Codable {
         }
     }
 
+    // MARK: - Persistence
+
+    private enum CodingKeys: String, CodingKey {
+        case id, template, name, longDescription, leftMargin, regions, defaultMarkStyle, zone
+        case activeRegionID, attachedMarkID, connectedMarkIDs
+        // Read-only legacy references. The legacy registry is deliberately never decoded.
+        case activeRegion, attachedMark, connectedMarks
+    }
+
+    private struct LegacyReference: Decodable {
+        let id: UUID
+    }
+
+    private static func canonicalMaps(_ regions: [Region]) throws
+        -> (regions: [UUID: Region], marks: [UUID: Mark]) {
+        var regionMap: [UUID: Region] = [:]
+        var markMap: [UUID: Mark] = [:]
+        for region in regions {
+            guard regionMap.updateValue(region, forKey: region.id) == nil else {
+                throw PersistenceError.duplicateID
+            }
+            for mark in region.marks {
+                guard markMap.updateValue(mark, forKey: mark.id) == nil else {
+                    throw PersistenceError.duplicateID
+                }
+            }
+        }
+        return (regionMap, markMap)
+    }
+
+    private enum PersistenceError: Error {
+        case duplicateID
+        case invalidReference
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        template = try container.decode(LadderTemplate.self, forKey: .template)
+        name = try container.decode(String.self, forKey: .name)
+        longDescription = try container.decode(String.self, forKey: .longDescription)
+        leftMargin = try container.decode(CGFloat.self, forKey: .leftMargin)
+        regions = try container.decode([Region].self, forKey: .regions)
+        defaultMarkStyle = try container.decode(Mark.Style.self, forKey: .defaultMarkStyle)
+        zone = try container.decode(Zone.self, forKey: .zone)
+
+        let maps: (regions: [UUID: Region], marks: [UUID: Mark])
+        do {
+            maps = try Self.canonicalMaps(regions)
+        } catch {
+            throw DecodingError.dataCorruptedError(
+                forKey: .regions, in: container, debugDescription: "Duplicate canonical region or mark ID.")
+        }
+        registry = maps.marks
+
+        // Set references before super.init so observers cannot normalize saved modes.
+        if container.contains(.activeRegionID) {
+            let reference = try container.decodeIfPresent(UUID.self, forKey: .activeRegionID)
+            activeRegion = reference.flatMap { maps.regions[$0] }
+            if reference != nil && activeRegion == nil {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .activeRegionID, in: container, debugDescription: "Unknown region ID.")
+            }
+        } else {
+            let reference = try container.decodeIfPresent(LegacyReference.self, forKey: .activeRegion)
+            activeRegion = reference.flatMap { maps.regions[$0.id] }
+        }
+        if container.contains(.attachedMarkID) {
+            let reference = try container.decodeIfPresent(UUID.self, forKey: .attachedMarkID)
+            attachedMark = reference.flatMap { maps.marks[$0] }
+            if reference != nil && attachedMark == nil {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .attachedMarkID, in: container, debugDescription: "Unknown attached mark ID.")
+            }
+        } else {
+            let reference = try container.decodeIfPresent(LegacyReference.self, forKey: .attachedMark)
+            attachedMark = reference.flatMap { maps.marks[$0.id] }
+        }
+        if container.contains(.connectedMarkIDs) {
+            let references = try container.decode([UUID].self, forKey: .connectedMarkIDs)
+            connectedMarks = try references.map {
+                guard let mark = maps.marks[$0] else {
+                    throw DecodingError.dataCorruptedError(
+                        forKey: .connectedMarkIDs, in: container, debugDescription: "Unknown connected mark ID.")
+                }
+                return mark
+            }
+        } else {
+            let references = try container.decodeIfPresent([LegacyReference].self, forKey: .connectedMarks) ?? []
+            connectedMarks = references.compactMap { maps.marks[$0.id] }
+        }
+        super.init()
+    }
+
+    func encode(to encoder: Encoder) throws {
+        do {
+            let maps = try Self.canonicalMaps(regions)
+            if let activeRegion, maps.regions[activeRegion.id] !== activeRegion {
+                throw PersistenceError.invalidReference
+            }
+            if let attachedMark, maps.marks[attachedMark.id] !== attachedMark {
+                throw PersistenceError.invalidReference
+            }
+            for mark in connectedMarks where maps.marks[mark.id] !== mark {
+                throw PersistenceError.invalidReference
+            }
+        } catch {
+            throw EncodingError.invalidValue(self, EncodingError.Context(
+                codingPath: encoder.codingPath,
+                debugDescription: "Duplicate IDs or noncanonical ladder references.",
+                underlyingError: error))
+        }
+
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(template, forKey: .template)
+        try container.encode(name, forKey: .name)
+        try container.encode(longDescription, forKey: .longDescription)
+        try container.encode(leftMargin, forKey: .leftMargin)
+        try container.encode(regions, forKey: .regions)
+        try container.encode(defaultMarkStyle, forKey: .defaultMarkStyle)
+        try container.encode(zone, forKey: .zone)
+        try container.encodeIfPresent(activeRegion?.id, forKey: .activeRegionID)
+        try container.encodeIfPresent(attachedMark?.id, forKey: .attachedMarkID)
+        try container.encode(connectedMarks.map { $0.id }, forKey: .connectedMarkIDs)
+    }
+
     deinit {
         print("****Ladder deinit*****")
     }
@@ -113,10 +240,8 @@ final class Ladder: NSObject, Codable {
         }
     }
 
-    // When diagram reloads, it is necessary to refresh to contents of the registry, otherwise mark linking won't work.
-    /// Refresh the registry by re-registering all the marks
-    ///
-    /// When the diagram loads, the registry is stale, in that the marks in the registry which are reference class objects no longer have valid references.  Thus it is necessary to reload the registry with all the marks in the ladder.
+    /// Refresh the registry from canonical marks after replacing the in-memory regions.
+    /// Decoding already builds this registry; repeated refreshes are harmless.
     func reregisterAllMarks() {
         os_log("restoreRegistry", log: .deprecated, type: .debug)
         registry.removeAll()
