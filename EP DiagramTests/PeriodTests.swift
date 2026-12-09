@@ -12,6 +12,80 @@ import Testing
 
 @MainActor
 struct PortablePeriodColorTests {
+    @Test func documentReopenPreservesPeriodsAndColors() throws {
+        let diagram = Diagram.blankDiagram()
+        let mark = Mark()
+        mark.periods = [
+            Period(name: "Dynamic", color: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 0.8, green: 0.6, blue: 0.4, alpha: 0.5)
+                    : UIColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.75)
+            }),
+            Period(name: "Static", color: UIColor(white: 0.4, alpha: 0.25))
+        ]
+        let region = try #require(diagram.ladder.regions.first)
+        region.marks = [mark]
+        let document = DiagramDocument(fileURL: URL(fileURLWithPath: "/tmp/period-reopen.diagram"))
+        document.diagram = diagram
+        let saved = try #require(document.contents(forType: "diagram") as? Data)
+        let reopened = DiagramDocument(fileURL: document.fileURL)
+        try reopened.load(fromContents: saved, ofType: nil)
+        let restoredMark = try #require(reopened.diagram.ladder.regions.first?.marks.first)
+        try #require(restoredMark.periods.count == mark.periods.count)
+        for (original, restored) in zip(mark.periods, restoredMark.periods) {
+            #expect(original.name == restored.name)
+            let expected = try DiagramRGBAColor(uiColor: original.color)
+            let actual = try DiagramRGBAColor(uiColor: restored.color)
+            for (lhs, rhs) in [(expected.light, actual.light), (expected.dark, actual.dark)] {
+                #expect(lhs.space == rhs.space)
+                #expect(abs(lhs.red - rhs.red) < 0.00001)
+                #expect(abs(lhs.green - rhs.green) < 0.00001)
+                #expect(abs(lhs.blue - rhs.blue) < 0.00001)
+                #expect(abs(lhs.alpha - rhs.alpha) < 0.00001)
+            }
+        }
+    }
+
+    @Test func missingPeriodsRemainsBackwardCompatible() throws {
+        let data = try JSONEncoder().encode(Mark())
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "periods")
+        let decoded = try JSONDecoder().decode(
+            Mark.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(decoded.periods.isEmpty)
+    }
+
+    @Test func invalidPeriodsFailDocumentLoad() throws {
+        let diagram = Diagram.blankDiagram()
+        let mark = Mark()
+        mark.periods = [Period(color: .blue), Period(color: .red)]
+        let region = try #require(diagram.ladder.regions.first)
+        region.marks = [mark]
+        let data = try JSONEncoder().encode(diagram)
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var ladder = try #require(object["ladder"] as? [String: Any])
+        var regions = try #require(ladder["regions"] as? [[String: Any]])
+        var marks = try #require(regions[0]["marks"] as? [[String: Any]])
+        var periods = try #require(marks[0]["periods"] as? [[String: Any]])
+        var color = try #require(periods[1]["color"] as? [String: Any])
+        color.removeValue(forKey: "dark")
+        periods[1]["color"] = color
+
+        // Include a valid entry before the bad one to catch whole-array data loss.
+        for invalid: Any in [periods, NSNull(), "not an array"] {
+            marks[0]["periods"] = invalid
+            regions[0]["marks"] = marks
+            ladder["regions"] = regions
+            object["ladder"] = ladder
+            let corrupt = try JSONSerialization.data(withJSONObject: object)
+            let document = DiagramDocument(fileURL: URL(fileURLWithPath: "/tmp/invalid-period.diagram"))
+            #expect(throws: (any Error).self) {
+                try document.load(fromContents: corrupt, ofType: nil)
+            }
+            #expect(document.loadError != nil)
+        }
+    }
+
     @Test func preservesBothAppearances() throws {
         let color = UIColor { traits in
             traits.userInterfaceStyle == .dark

@@ -14,6 +14,36 @@ import UIKit
 import BetterCodable
 import os.log
 
+/// Defaults only an absent periods key (files predating periods) to an empty array.
+/// Present but invalid data must propagate an error rather than discard user content.
+@propertyWrapper
+struct MarkPeriods: Codable {
+    var wrappedValue: [Period]
+
+    init(wrappedValue: [Period]) {
+        self.wrappedValue = wrappedValue
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        wrappedValue = try container.decode([Period].self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wrappedValue)
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode(_ type: MarkPeriods.Type, forKey key: Key) throws -> MarkPeriods {
+        guard contains(key) else {
+            return MarkPeriods(wrappedValue: [])
+        }
+        return try MarkPeriods(from: superDecoder(forKey: key))
+    }
+}
+
 // MARK: - typealiases
 
 typealias MarkSet = Set<Mark>
@@ -103,7 +133,7 @@ final class Mark: Codable {
 
     // MARK: - version 1.2.0 additions to Mark
 
-    @DefaultEmptyArray var periods: [Period] = []
+    @MarkPeriods var periods: [Period] = []
 //    @DefaultFalse var isHidden: Bool = true
 
     // MARK: - Init
