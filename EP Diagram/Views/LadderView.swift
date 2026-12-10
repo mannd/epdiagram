@@ -1253,20 +1253,20 @@ final class LadderView: ScaledView {
     private func moveLinkedMarks(forMark mark: Mark) {
         //os_log("moveLinkedMarked(forMark:)", log: .action, type: .info)
         for proximalMark in ladder.getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.proximal) {
-            if mark == proximalMark { break }
+            if mark == proximalMark { continue }
             var segment = proximalMark.segment
             segment.distal.x = mark.segment.proximal.x
             // We use setSegment() and not setSegments() in this method because the number of linked marks is going to be small, so no difference in performance is anticipated.
             setSegment(segment: segment, forMark: proximalMark)
         }
         for distalMark in ladder.getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.distal) {
-            if mark == distalMark { break }
+            if mark == distalMark { continue }
             var segment = distalMark.segment
             segment.proximal.x = mark.segment.distal.x
             setSegment(segment: segment, forMark: distalMark)
         }
         for middleMark in ladder.getMarkSet(fromMarkIdSet:mark.linkedMarkIDs.middle) {
-            if mark == middleMark { break }
+            if mark == middleMark { continue }
             var segment = middleMark.segment
             let distanceToProximal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.proximal)
             let distanceToDistal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.distal)

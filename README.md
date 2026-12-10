@@ -6,6 +6,39 @@ The purpose of EP Diagram is to create ladder diagrams as they appear
 in textbooks, but interactively on an iPad or Mac.  Ladder diagrams
 are useful teaching tools for cardiologists, electrophysiologists, and trainees.  
 
+## Version 5 ladder serialization
+
+The JSON `.diagram` format stores each region under `ladder.regions` and each
+mark only under `ladder.regions[].marks`. The in-memory UUID lookup registry is
+rebuilt from those marks when decoding and is never written to the file.
+
+Editor references use these ladder fields:
+
+| Field | JSON representation | Default when absent |
+| --- | --- | --- |
+| `activeRegionID` | UUID string identifying a canonical region | No active region |
+| `attachedMarkID` | UUID string identifying a canonical mark | No attached mark |
+| `connectedMarkIDs` | Ordered array of canonical mark UUID strings | Empty array |
+
+Writers omit absent optional IDs and always write `connectedMarkIDs`, including
+an empty array. Readers also accept `null` for the two optional IDs. Unknown IDs
+in these new reference fields, or duplicate canonical region/mark IDs, are errors.
+Swift additionally rejects saving references to noncanonical object instances.
+Other ladder fields retain their existing representations.
+
+For versions 1–4 and earlier development version-5 files, Swift ignores the
+serialized `registry` and reads only the IDs from embedded `activeRegion`,
+`attachedMark`, and `connectedMarks` objects. Canonical records always win over
+duplicate content; unresolved legacy references are discarded. A new reference
+field takes precedence whenever present, even when explicitly null or empty.
+Legacy references are used only when the corresponding new field is absent.
+
+All document saves use `fileVersion: 5` and the new reference fields. Windows
+writers should follow this representation rather than maintain duplicate records.
+Earlier development version-5 readers may not accept this finalized schema.
+Period colors retain their light/dark sRGB objects; compare RGBA components with
+a tolerance of `0.00001` when testing cross-platform round trips.
+
 ## License
 
 EP Diagram is open source, and licensed under the

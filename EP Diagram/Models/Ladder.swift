@@ -303,19 +303,19 @@ final class Ladder: NSObject, Codable {
 
     func moveLinkedMarks(forMark mark: Mark) {
         for proximalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.proximal) {
-            if mark == proximalMark { break }
+            if mark == proximalMark { continue }
             proximalMark.segment.distal.x = mark.segment.proximal.x
         }
         for distalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.distal) {
-            if mark == distalMark { break }
+            if mark == distalMark { continue }
             distalMark.segment.proximal.x = mark.segment.distal.x
         }
         for middleMark in getMarkSet(fromMarkIdSet:mark.linkedMarkIDs.middle) {
-            if mark == middleMark { break }
+            if mark == middleMark { continue }
             let distanceToProximal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.proximal)
             let distanceToDistal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.distal)
             if distanceToProximal < distanceToDistal {
-                let x = mark.segment.getX(fromY: middleMark.segment.proximal.x)
+                let x = mark.segment.getX(fromY: middleMark.segment.proximal.y)
                 if let x = x {
                     middleMark.segment.proximal.x = x
                 }
