@@ -13,6 +13,39 @@ import Testing
 
 
 @MainActor
+struct LinkedMarkMovementTests {
+    @Test func appliesLinkedSegmentsThroughCallbackAndSkipsSelfLinks() {
+        let ladder = Ladder.defaultLadder()
+        let source = Mark(segment: Segment(proximal: CGPoint(x: 100, y: 0), distal: CGPoint(x: 200, y: 1)))
+        let proximalLink = Mark()
+        let distalLink = Mark()
+        let proximalMiddleLink = Mark(segment: Segment(proximal: CGPoint(x: 125, y: 0.5), distal: .zero))
+        let distalMiddleLink = Mark(segment: Segment(proximal: .zero, distal: CGPoint(x: 175, y: 0.5)))
+        let boundaryLink = Mark(segment: Segment(proximal: CGPoint(x: 99, y: 0), distal: .zero))
+        let linkedMarks = [proximalLink, distalLink, proximalMiddleLink, distalMiddleLink, boundaryLink]
+        for mark in [source] + linkedMarks {
+            ladder.registerMark(mark)
+        }
+        source.linkedMarkIDs.proximal = [source.id, proximalLink.id]
+        source.linkedMarkIDs.distal = [source.id, distalLink.id]
+        source.linkedMarkIDs.middle = [source.id, proximalMiddleLink.id, distalMiddleLink.id, boundaryLink.id]
+
+        var updates: [UUID: Segment] = [:]
+        ladder.moveLinkedMarks(forMark: source) { segment, mark in
+            #expect(updates.updateValue(segment, forKey: mark.id) == nil)
+        }
+
+        #expect(Set(updates.keys) == Set(linkedMarks.map(\.id)))
+        #expect(updates[proximalLink.id]?.distal == CGPoint(x: 100, y: proximalLink.segment.distal.y))
+        #expect(updates[distalLink.id]?.proximal == CGPoint(x: 200, y: distalLink.segment.proximal.y))
+        #expect(updates[proximalMiddleLink.id] == Segment(proximal: CGPoint(x: 150, y: 0.5), distal: .zero))
+        #expect(updates[distalMiddleLink.id] == Segment(proximal: .zero, distal: CGPoint(x: 150, y: 0.5)))
+        #expect(updates[boundaryLink.id] == boundaryLink.segment)
+        #expect(proximalMiddleLink.segment.proximal == CGPoint(x: 125, y: 0.5))
+    }
+}
+
+@MainActor
 struct LadderPersistenceTests {
     private func populatedLadder() -> Ladder {
         let ladder = Ladder.defaultLadder()

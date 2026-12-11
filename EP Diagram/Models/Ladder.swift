@@ -301,31 +301,32 @@ final class Ladder: NSObject, Codable {
         return false
     }
 
-    func moveLinkedMarks(forMark mark: Mark) {
-        for proximalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.proximal) {
-            if mark == proximalMark { continue }
-            proximalMark.segment.distal.x = mark.segment.proximal.x
+    func moveLinkedMarks(
+        forMark mark: Mark,
+        applySegment: (Segment, Mark) -> Void = { segment, linkedMark in linkedMark.segment = segment }
+    ) {
+        for proximalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.proximal) where proximalMark != mark {
+            var segment = proximalMark.segment
+            segment.distal.x = mark.segment.proximal.x
+            applySegment(segment, proximalMark)
         }
-        for distalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.distal) {
-            if mark == distalMark { continue }
-            distalMark.segment.proximal.x = mark.segment.distal.x
+        for distalMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.distal) where distalMark != mark {
+            var segment = distalMark.segment
+            segment.proximal.x = mark.segment.distal.x
+            applySegment(segment, distalMark)
         }
-        for middleMark in getMarkSet(fromMarkIdSet:mark.linkedMarkIDs.middle) {
-            if mark == middleMark { continue }
-            let distanceToProximal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.proximal)
-            let distanceToDistal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: middleMark.segment.distal)
+        for middleMark in getMarkSet(fromMarkIdSet: mark.linkedMarkIDs.middle) where middleMark != mark {
+            var segment = middleMark.segment
+            let distanceToProximal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: segment.proximal)
+            let distanceToDistal = Geometry.distanceSegmentToPoint(segment: mark.segment, point: segment.distal)
             if distanceToProximal < distanceToDistal {
-                let x = mark.segment.getX(fromY: middleMark.segment.proximal.y)
-                if let x = x {
-                    middleMark.segment.proximal.x = x
+                if let x = mark.segment.getX(fromY: segment.proximal.y) {
+                    segment.proximal.x = x
                 }
+            } else if let x = mark.segment.getX(fromY: segment.distal.y) {
+                segment.distal.x = x
             }
-            else {
-                let x = mark.segment.getX(fromY: middleMark.segment.distal.y)
-                    if let x = x {
-                        middleMark.segment.distal.x = x
-                }
-            }
+            applySegment(segment, middleMark)
         }
     }
 
