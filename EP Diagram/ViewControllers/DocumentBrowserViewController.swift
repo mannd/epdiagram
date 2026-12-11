@@ -15,7 +15,14 @@ enum NavigationContext {
   case editing
 }
 
-class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDocumentPickerDelegate {
+#if targetEnvironment(macCatalyst)
+// Mac document windows get their URLs from scene routing. File > Open uses the AppKit panel.
+typealias DocumentBrowserBaseViewController = UIViewController
+#else
+typealias DocumentBrowserBaseViewController = UIDocumentBrowserViewController
+#endif
+
+class DocumentBrowserViewController: DocumentBrowserBaseViewController, UIDocumentPickerDelegate {
 
     var presentationContest: NavigationContext = .launched
     var currentDocument: DiagramDocument?
@@ -47,6 +54,7 @@ class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDocument
         os_log("viewDidLoad() - DocumentBrowserViewController", log: .default, type: .default)
 
         super.viewDidLoad()
+        #if !targetEnvironment(macCatalyst)
         delegate = browserDelegate
         allowsDocumentCreation = true
         allowsPickingMultipleItems = false
@@ -54,6 +62,7 @@ class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDocument
         browserUserInterfaceStyle = .light
         view.tintColor = .systemBlue
         installInportHandler()
+        #endif
 
         let info = self.restorationInfo
         os_log("viewDidLoad restorationInfo=%s", log: .lifeCycle, type: .info, String(describing: info))
