@@ -127,6 +127,8 @@ struct LadderPersistenceTests {
         json["attachedMark"] = staleMark
         json["connectedMarks"] = [secondMarks[0], staleMark, ["id": UUID().uuidString]]
         json["registry"] = ["irrelevant malformed cache"]
+        json["zone"] = ["regions": [regions[0]], "startingRegion": regions[0],
+                        "start": 10, "end": 20, "isVisible": true]
         for key in ["activeRegionID", "attachedMarkID", "connectedMarkIDs"] {
             json.removeValue(forKey: key)
         }
@@ -138,14 +140,24 @@ struct LadderPersistenceTests {
         let document = DiagramDocument(fileURL: URL(fileURLWithPath: "/tmp/legacy-ladder.diagram"))
         try document.load(fromContents: JSONSerialization.data(withJSONObject: documentJSON), ofType: nil)
         try checkReferences(document.diagram.ladder)
+        let ladder = document.diagram.ladder
+        #expect(ladder.zone.regions.isEmpty)
+        #expect(ladder.zone.startingRegion == nil)
+        #expect(!ladder.zone.isVisible)
+        ladder.zone = Zone(regions: [ladder.regions[0]], startingRegion: ladder.regions[0],
+                           start: 10, end: 20, isVisible: true)
         let saved = try #require(document.contents(forType: "diagram") as? Data)
         let savedJSON = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
         #expect(savedJSON["fileVersion"] as? Int == 5)
         let savedLadder = try #require(savedJSON["ladder"] as? [String: Any])
         #expect(savedLadder["registry"] == nil)
         #expect(savedLadder["attachedMark"] == nil)
+        #expect(savedLadder["zone"] == nil)
+        #expect(ladder.zone.isVisible)
         try document.load(fromContents: saved, ofType: nil)
         try checkReferences(document.diagram.ladder)
+        #expect(document.diagram.ladder.zone.regions.isEmpty)
+        #expect(!document.diagram.ladder.zone.isVisible)
     }
 
     @Test func newReferencesTakePrecedenceAndMissingReferencesDefault() throws {

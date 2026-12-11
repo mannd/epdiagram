@@ -46,7 +46,7 @@ final class Ladder: NSObject, Codable {
         }
     }
     var defaultMarkStyle: Mark.Style = .solid
-    var zone: Zone = Zone() // at most one selection zone
+    var zone: Zone = Zone() // Temporary Edit-mode selection
     override var debugDescription: String { "Ladder ID " + id.debugDescription }
     private var registry: [UUID: Mark] = [:] // marks are registered for quick lookup
 
@@ -76,7 +76,7 @@ final class Ladder: NSObject, Codable {
     // MARK: - Persistence
 
     private enum CodingKeys: String, CodingKey {
-        case id, template, name, longDescription, leftMargin, regions, defaultMarkStyle, zone
+        case id, template, name, longDescription, leftMargin, regions, defaultMarkStyle
         case activeRegionID, attachedMarkID, connectedMarkIDs
         // Read-only legacy references. The legacy registry is deliberately never decoded.
         case activeRegion, attachedMark, connectedMarks
@@ -117,7 +117,6 @@ final class Ladder: NSObject, Codable {
         leftMargin = try container.decode(CGFloat.self, forKey: .leftMargin)
         regions = try container.decode([Region].self, forKey: .regions)
         defaultMarkStyle = try container.decode(Mark.Style.self, forKey: .defaultMarkStyle)
-        zone = try container.decode(Zone.self, forKey: .zone)
 
         let maps: (regions: [UUID: Region], marks: [UUID: Mark])
         do {
@@ -194,7 +193,6 @@ final class Ladder: NSObject, Codable {
         try container.encode(leftMargin, forKey: .leftMargin)
         try container.encode(regions, forKey: .regions)
         try container.encode(defaultMarkStyle, forKey: .defaultMarkStyle)
-        try container.encode(zone, forKey: .zone)
         try container.encodeIfPresent(activeRegion?.id, forKey: .activeRegionID)
         try container.encodeIfPresent(attachedMark?.id, forKey: .attachedMarkID)
         try container.encode(connectedMarks.map { $0.id }, forKey: .connectedMarkIDs)
