@@ -25,6 +25,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     static let createNewDocumentKey = "org.epstudios.epdiagram.createNewDocument"
     static let openBrowserKey = "org.epstudios.epdiagram.openBrowser"
     #if targetEnvironment(macCatalyst)
+    private var isCreatingDiagram = false
+    static let closeWelcomeAfterOpeningKey = "org.epstudios.epdiagram.closeWelcomeAfterOpening"
     private var hasHandledInitialCatalystActivation = false
     private var macWelcomeSceneSessionIdentifier: String?
     #endif
@@ -321,8 +323,17 @@ extension AppDelegate {
     }
 
     @IBAction func newDiagramWindow(_ sender: Any) {
-        requestNewDiagramScene()
-        closeWelcomeWindowIfOpen()
+        guard !isCreatingDiagram else { return }
+        guard let plugin = appKitPlugin else {
+            requestMainDocumentBrowserScene(errorMessage: "Error showing new diagram options")
+            return
+        }
+        isCreatingDiagram = true
+        if prepareNewDiagramLocation(using: plugin) {
+            saveNewDiagram(using: plugin)
+        } else {
+            isCreatingDiagram = false
+        }
     }
 
     @IBAction func openDiagramFromMenu(_ sender: Any) {
@@ -347,12 +358,172 @@ extension AppDelegate {
         plugin.getDiagram(nsWindow: nil, startingURL: startingURL, completion: completion)
     }
 
-    private func requestNewDiagramScene() {
-        os_log("requestNewDiagramScene() - AppDelegate", log: .lifeCycle, type: .info)
-        let activity = NSUserActivity(activityType: Self.mainActivityType)
-        activity.addUserInfoEntries(from: [Self.createNewDocumentKey: true])
-        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { error in
-            print("Error creating new diagram window", error.localizedDescription)
+    static let newDiagramFolderPathKey = "newDiagramFolderPath"
+    static let askEveryTimeForNewDiagramKey = "askEveryTimeForNewDiagram"
+    private static let newDiagramFolderBookmarkKey = "newDiagramFolderBookmark"
+    private static let didShowNewDiagramLocationKey = "didShowNewDiagramLocation"
+
+    func chooseDefaultDiagramFolder() {
+        guard !isCreatingDiagram, let plugin = appKitPlugin else { return }
+        _ = chooseDefaultDiagramFolder(using: plugin)
+    }
+
+    private func chooseDefaultDiagramFolder(using plugin: SharedAppKitProtocol, confirmDocuments: Bool = false) -> Bool {
+        let documents = plugin.userDocumentsDirectory()
+        let defaults = UserDefaults.standard
+        let currentFolder = Sandbox.startDiagramBookmarkAccess(key: Self.newDiagramFolderBookmarkKey)
+        defer { currentFolder?.stopAccessingSecurityScopedResource() }
+        let message = confirmDocuments
+            ? L("Confirm Documents, or select another folder for new diagrams.")
+            : L("Choose the default folder for new diagrams.")
+        let startingURL = if let currentFolder, !confirmDocuments, isWritableDiagramFolder(currentFolder) {
+            currentFolder
+        } else {
+            documents
+        }
+        while let folder = plugin.chooseDiagramFolder(startingURL: startingURL, message: message, prompt: L("Select")) {
+            defer { folder.stopAccessingSecurityScopedResource() }
+            do {
+                guard isWritableDiagramFolder(folder) else {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                try Sandbox.storeDiagramBookmark(to: folder, key: Self.newDiagramFolderBookmarkKey)
+                defaults.set(folder.path, forKey: Self.newDiagramFolderPathKey)
+                return true
+            } catch {
+                guard offerFolderChange(using: plugin, path: folder.path) else { return false }
+            }
+        }
+        return false
+    }
+
+    private func prepareNewDiagramLocation(using plugin: SharedAppKitProtocol) -> Bool {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.didShowNewDiagramLocationKey) else { return true }
+        let configuredPath = defaults.string(forKey: Self.newDiagramFolderPathKey)
+        let message = configuredPath.map {
+            String(format: L("New diagrams are saved in %@. You can change this at any time in Preferences → New Diagrams."), $0)
+        } ?? L("New diagrams are saved in ~/Documents by default. You can change this at any time in Preferences → New Diagrams.")
+        let choice = plugin.diagramLocationAlert(
+            title: L("Where New Diagrams Are Saved"), message: message,
+            buttons: [configuredPath == nil ? L("Use Documents") : L("Keep Current Folder"), L("Choose Folder…"), L("Cancel")],
+            warning: false)
+        switch choice {
+        case 0:
+            if configuredPath == nil && !chooseDefaultDiagramFolder(using: plugin, confirmDocuments: true) {
+                return false
+            }
+        case 1:
+            guard chooseDefaultDiagramFolder(using: plugin) else { return false }
+        default:
+            return false
+        }
+        defaults.set(true, forKey: Self.didShowNewDiagramLocationKey)
+        return true
+    }
+
+    private func isWritableDiagramFolder(_ folder: URL) -> Bool {
+        let resources = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isWritableKey])
+        return resources?.isDirectory == true && resources?.isWritable == true
+    }
+
+    private func offerFolderChange(using plugin: SharedAppKitProtocol, path: String) -> Bool {
+        plugin.diagramLocationAlert(
+            title: L("Diagram Folder Unavailable"),
+            message: String(format: L("EP Diagram can’t save new diagrams in %@. Choose a folder you can write to."), path),
+            buttons: [L("Choose Folder…"), L("Cancel")], warning: true) == 0
+    }
+
+    /// Returns a validated folder with security-scoped access active.
+    private func accessDefaultDiagramFolder(using plugin: SharedAppKitProtocol) -> URL? {
+        let defaults = UserDefaults.standard
+        while true {
+            if let folder = Sandbox.startDiagramBookmarkAccess(key: Self.newDiagramFolderBookmarkKey) {
+                if isWritableDiagramFolder(folder) {
+                    defaults.set(folder.path, forKey: Self.newDiagramFolderPathKey)
+                    return folder
+                }
+                folder.stopAccessingSecurityScopedResource()
+            }
+            let path = defaults.string(forKey: Self.newDiagramFolderPathKey) ?? "~/Documents"
+            guard offerFolderChange(using: plugin, path: path),
+                  chooseDefaultDiagramFolder(using: plugin) else { return nil }
+        }
+    }
+
+    private func saveNewDiagram(using plugin: SharedAppKitProtocol) {
+        guard let folder = accessDefaultDiagramFolder(using: plugin) else {
+            isCreatingDiagram = false
+            return
+        }
+        let defaults = UserDefaults.standard
+        let browser = DocumentBrowserDelegate()
+        let suggestion = browser.suggestNewDocument(in: folder)
+        let askEveryTime = defaults.bool(forKey: Self.askEveryTimeForNewDiagramKey)
+        if askEveryTime {
+            let suggestedName = suggestion.url.deletingPathExtension().lastPathComponent
+            let destination = plugin.chooseNewDiagramURL(startingURL: folder, suggestedName: suggestedName)
+            folder.stopAccessingSecurityScopedResource()
+            guard let destination else {
+                isCreatingDiagram = false
+                return
+            }
+            saveNewDiagram(at: destination, accessURL: destination, nextNumber: suggestion.nextNumber,
+                           browser: browser, using: plugin, askEveryTime: true)
+        } else {
+            Sandbox.rememberDiagramFolder(folder, bookmarkKey: Self.newDiagramFolderBookmarkKey)
+            saveNewDiagram(at: suggestion.url, accessURL: folder, nextNumber: suggestion.nextNumber,
+                           browser: browser, using: plugin, askEveryTime: false)
+        }
+    }
+
+    private func saveNewDiagram(at url: URL, accessURL: URL, nextNumber: Int, browser: DocumentBrowserDelegate,
+                                using plugin: SharedAppKitProtocol, askEveryTime: Bool) {
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            accessURL.stopAccessingSecurityScopedResource()
+            DispatchQueue.main.async {
+                self.recoverFromNewDiagramSaveFailure(at: url, using: plugin, askEveryTime: askEveryTime, nameInUse: true)
+            }
+            return
+        }
+        browser.createBlankDocument(at: url) { [self] createdURL in
+            defer { accessURL.stopAccessingSecurityScopedResource() }
+            guard let createdURL else {
+                DispatchQueue.main.async {
+                    self.recoverFromNewDiagramSaveFailure(at: url, using: plugin, askEveryTime: askEveryTime)
+                }
+                return
+            }
+            UserDefaults.standard.set(nextNumber, forKey: DocumentBrowserDelegate.newDocumentNumberKey)
+            if askEveryTime {
+                do {
+                    try Sandbox.storeDiagramFileAccess(to: createdURL)
+                } catch {
+                    _ = plugin.diagramLocationAlert(
+                        title: L("Diagram Saved"),
+                        message: String(format: L("The diagram was saved at %@. To grant access for editing, open it from Finder or use File → Open."), createdURL.path),
+                        buttons: [L("OK")], warning: true)
+                    isCreatingDiagram = false
+                    return
+                }
+            }
+            requestOpenDocumentScene(url: createdURL, closeWelcomeAfterOpening: true)
+            isCreatingDiagram = false
+        }
+    }
+
+    private func recoverFromNewDiagramSaveFailure(at url: URL, using plugin: SharedAppKitProtocol,
+                                                  askEveryTime: Bool, nameInUse: Bool = false) {
+        let message = nameInUse
+            ? String(format: L("A file named %@ already exists."), url.lastPathComponent)
+            : String(format: L("The diagram could not be saved at %@."), url.path)
+        let choice = plugin.diagramLocationAlert(
+            title: L("Error Creating Diagram"), message: message,
+            buttons: [askEveryTime ? L("Choose Save Location…") : L("Choose Folder…"), L("Cancel")], warning: true)
+        if choice == 0 && (askEveryTime || chooseDefaultDiagramFolder(using: plugin)) {
+            saveNewDiagram(using: plugin)
+        } else {
+            isCreatingDiagram = false
         }
     }
 
@@ -369,10 +540,13 @@ extension AppDelegate {
         }
     }
 
-    private func requestOpenDocumentScene(url: URL) {
+    private func requestOpenDocumentScene(url: URL, closeWelcomeAfterOpening: Bool = false) {
         os_log("requestOpenDocumentScene(url:) - AppDelegate url=%s", log: .lifeCycle, type: .info, url.path)
         let activity = NSUserActivity(activityType: Self.mainActivityType)
         activity.addUserInfoEntries(from: [Self.openDocumentURLKey: url.absoluteString])
+        if closeWelcomeAfterOpening {
+            activity.addUserInfoEntries(from: [Self.closeWelcomeAfterOpeningKey: true])
+        }
         UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { error in
             print("Error opening diagram", error.localizedDescription)
         }
@@ -383,7 +557,7 @@ extension AppDelegate {
         closeWelcomeWindow(session: sceneSession)
     }
 
-    private func closeWelcomeWindowIfOpen() {
+    func closeWelcomeWindowIfOpen() {
         let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         for scene in windowScenes {
             guard scene.windows.contains(where: { $0.rootViewController is MacWelcomeViewController }) else { continue }

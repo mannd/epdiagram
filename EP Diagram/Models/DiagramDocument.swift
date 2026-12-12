@@ -65,14 +65,26 @@ final class DiagramDocument: UIDocument {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    override func open(completionHandler: ((Bool) -> Void)? = nil) {
+        let accessURL = Sandbox.startDiagramAccess(for: fileURL)
+        super.open { success in
+            completionHandler?(success)
+            accessURL?.stopAccessingSecurityScopedResource()
+        }
+    }
+    #endif
+
     override func save(to url: URL, for saveOperation: UIDocument.SaveOperation, completionHandler: ((Bool) -> Void)? = nil) {
-        let accessDirectoryURL = Sandbox.getPersistentDirectoryURL(forFileURL: url)
-        let didStartAccessing = accessDirectoryURL?.startAccessingSecurityScopedResource() ?? false
+        #if targetEnvironment(macCatalyst)
+        let accessURL = Sandbox.startDiagramAccess(for: url)
+        #else
+        let directoryURL = Sandbox.getPersistentDirectoryURL(forFileURL: url)
+        let accessURL = directoryURL?.startAccessingSecurityScopedResource() == true ? directoryURL : nil
+        #endif
 
         super.save(to: url, for: saveOperation) { success in
-            if didStartAccessing {
-                accessDirectoryURL?.stopAccessingSecurityScopedResource()
-            }
+            accessURL?.stopAccessingSecurityScopedResource()
             completionHandler?(success)
         }
     }

@@ -81,6 +81,51 @@ class MacSupport: NSObject, SharedAppKitProtocol {
         })
     }
 
+    @objc func userDocumentsDirectory() -> URL {
+        // NSHomeDirectory() can point at the app sandbox in a sandboxed process.
+        let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) }
+            ?? NSHomeDirectory()
+        return URL(fileURLWithPath: home, isDirectory: true)
+            .appendingPathComponent("Documents", isDirectory: true)
+    }
+
+    @objc func chooseDiagramFolder(startingURL: URL, message: String, prompt: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.message = message
+        panel.prompt = prompt
+        panel.directoryURL = startingURL
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    @objc func chooseNewDiagramURL(startingURL: URL, suggestedName: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.delegate = self
+        panel.directoryURL = startingURL
+        panel.nameFieldStringValue = suggestedName
+        panel.allowedContentTypes = [UTType(exportedAs: "org.epstudios.diagram")]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    @objc func diagramLocationAlert(title: String, message: String, buttons: [String], warning: Bool) -> Int {
+        let alert = NSAlert()
+        alert.alertStyle = warning ? .warning : .informational
+        alert.messageText = title
+        alert.informativeText = message
+        for title in buttons {
+            alert.addButton(withTitle: title)
+        }
+        if buttons.count > 1 {
+            alert.buttons.last?.keyEquivalent = "\u{1b}"
+        }
+        return alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    }
+
     @objc func getDiagram(nsWindow: AnyObject?, startingURL: URL?, completion: ((URL)->Void)?) {
         print("getDiagram - MacSupport startingURL", startingURL?.path ?? "nil")
         let panel = NSOpenPanel()
@@ -110,6 +155,14 @@ class MacSupport: NSObject, SharedAppKitProtocol {
         } else {
             print("getDiagram - MacSupport using app-modal open panel")
             handleResponse(panel.runModal())
+        }
+    }
+}
+
+extension MacSupport: NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, validate url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url])
         }
     }
 }

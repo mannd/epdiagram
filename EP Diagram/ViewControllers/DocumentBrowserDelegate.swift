@@ -59,7 +59,13 @@ extension DocumentBrowserDelegate {
                 .appendingPathExtension(DiagramDocument.extensionName)
         }
 
-        var documentNumber = UserDefaults.standard.integer(forKey: DocumentBrowserDelegate.newDocumentNumberKey)
+        let suggestion = suggestNewDocument(in: baseURL)
+        UserDefaults.standard.set(suggestion.nextNumber, forKey: Self.newDocumentNumberKey)
+        return suggestion.url
+    }
+
+    func suggestNewDocument(in baseURL: URL) -> (url: URL, nextNumber: Int) {
+        var documentNumber = UserDefaults.standard.integer(forKey: Self.newDocumentNumberKey)
         var documentURL: URL
         repeat {
             documentURL = baseURL
@@ -68,8 +74,7 @@ extension DocumentBrowserDelegate {
             documentNumber = nextDocumentNumber(after: documentNumber)
         } while FileManager.default.fileExists(atPath: documentURL.path)
 
-        UserDefaults.standard.set(documentNumber, forKey: DocumentBrowserDelegate.newDocumentNumberKey)
-        return documentURL
+        return (documentURL, documentNumber)
     }
 
     func createBlankDocument(at documentURL: URL? = nil, completion: @escaping (URL?) -> Void) {

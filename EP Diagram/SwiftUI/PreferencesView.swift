@@ -75,7 +75,9 @@ struct PreferencesView: View {
         NavigationView {
             VStack {
                 Form {
-                    #if !targetEnvironment(macCatalyst)
+                    #if targetEnvironment(macCatalyst)
+                    NewDiagramPreferencesSection()
+                    #else
                     Section(header: Text("General")) {
                         Toggle(isOn: $playSounds) {
                             Text("Play sounds")
@@ -290,3 +292,23 @@ struct PreferencesView_Previews: PreviewProvider {
 }
 #endif
 
+
+#if targetEnvironment(macCatalyst)
+private struct NewDiagramPreferencesSection: View {
+    @AppStorage(AppDelegate.newDiagramFolderPathKey) private var folderPath = "~/Documents"
+    @AppStorage(AppDelegate.askEveryTimeForNewDiagramKey) private var askEveryTime = false
+
+    var body: some View {
+        Section("New Diagrams") {
+            LabeledContent("Default Save Folder") {
+                Text((folderPath as NSString).abbreviatingWithTildeInPath)
+                    .textSelection(.enabled)
+            }
+            Button("Choose Folder…") {
+                (UIApplication.shared.delegate as? AppDelegate)?.chooseDefaultDiagramFolder()
+            }
+            Toggle("Ask Every Time", isOn: $askEveryTime)
+        }
+    }
+}
+#endif

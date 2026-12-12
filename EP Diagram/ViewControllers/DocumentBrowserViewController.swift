@@ -114,7 +114,7 @@ class DocumentBrowserViewController: DocumentBrowserBaseViewController, UIDocume
         UserAlert.showMessage(viewController: self, title: L("Error Opening Diagram"), message: message)
     }
 
-    func openDocument(url: URL) {
+    func openDocument(url: URL, onOpened: (() -> Void)? = nil) {
         os_log("openDocument(url:) %s editing=%s hasDocument=%s", log: .lifeCycle, type: .info, url.path, editingDocument ? "true" : "false", currentDocument == nil ? "false" : "true")
         guard !isDocumentCurrentlyOpen(url: url) else {
             os_log("openDocument ignored already-open document: %s", log: .lifeCycle, type: .info, url.path)
@@ -139,6 +139,7 @@ class DocumentBrowserViewController: DocumentBrowserBaseViewController, UIDocume
                 os_log("openDocument succeeded %s", log: .lifeCycle, type: .info, url.path)
                 self.currentDocument = document
                 self.displayDiagramController()
+                onOpened?()
             }
         }
     }

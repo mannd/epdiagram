@@ -25,6 +25,9 @@
     "Arrange periods in desired order" : {
 
     },
+    "Ask Every Time" : {
+
+    },
     "Auto-link marks" : {
 
     },
@@ -50,6 +53,9 @@
 
     },
     "Center" : {
+
+    },
+    "Choose Folder…" : {
 
     },
     "Clip" : {
@@ -83,6 +89,9 @@
 
     },
     "Default period color" : {
+
+    },
+    "Default Save Folder" : {
 
     },
     "Delete marks in selected area first?" : {
@@ -227,6 +236,9 @@
 
     },
     "Name: %@" : {
+
+    },
+    "New Diagrams" : {
 
     },
     "Offset" : {

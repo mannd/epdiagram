@@ -79,7 +79,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 documentBrowserViewController.createNewDocument()
             } else if let documentURL = documentURL(from: scene.userActivity) {
                 os_log("willConnect routing open document activity url=%s", log: .lifeCycle, type: .info, documentURL.path)
+                #if targetEnvironment(macCatalyst)
+                let closeWelcome = scene.userActivity?.userInfo?[AppDelegate.closeWelcomeAfterOpeningKey] as? Bool == true
+                documentBrowserViewController.openDocument(url: documentURL) {
+                    if closeWelcome {
+                        (UIApplication.shared.delegate as? AppDelegate)?.closeWelcomeWindowIfOpen()
+                    }
+                }
+                #else
                 documentBrowserViewController.openDocument(url: documentURL)
+                #endif
             } else {
                 os_log("willConnect routing idle browser/restoration scene", log: .lifeCycle, type: .info)
             }

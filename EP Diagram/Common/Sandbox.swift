@@ -81,6 +81,53 @@ enum Sandbox {
         return value
     }
 
+    #if targetEnvironment(macCatalyst)
+    static func rememberDiagramFolder(_ url: URL, bookmarkKey: String) {
+        let defaults = UserDefaults.standard
+        defaults.set(defaults.data(forKey: bookmarkKey), forKey: getAccessDirectoryKey(for: url))
+    }
+
+    static func storeDiagramFileAccess(to url: URL) throws {
+        try storeDiagramBookmark(to: url, key: diagramFileBookmarkKey(for: url))
+    }
+
+    static func storeDiagramBookmark(to url: URL, key: String) throws {
+        let data = try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    /// The caller balances access on the returned URL.
+    static func startDiagramBookmarkAccess(key: String) -> URL? {
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: key) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
+                                 relativeTo: nil, bookmarkDataIsStale: &stale),
+              url.startAccessingSecurityScopedResource() else { return nil }
+        if stale {
+            try? storeDiagramBookmark(to: url, key: key)
+        }
+        return url
+    }
+
+    static func startDiagramAccess(for url: URL) -> URL? {
+        if let file = startDiagramBookmarkAccess(key: diagramFileBookmarkKey(for: url)) {
+            if file.standardizedFileURL == url.standardizedFileURL { return file }
+            file.stopAccessingSecurityScopedResource()
+        }
+        let folder = url.deletingLastPathComponent()
+        if let rememberedFolder = startDiagramBookmarkAccess(key: getAccessDirectoryKey(for: folder)) {
+            if rememberedFolder.standardizedFileURL.path == folder.standardizedFileURL.path { return rememberedFolder }
+            rememberedFolder.stopAccessingSecurityScopedResource()
+        }
+        return nil
+    }
+
+    private static func diagramFileBookmarkKey(for url: URL) -> String {
+        "DiagramFileAccess:\(url.standardizedFileURL.path)"
+    }
+    #endif
+
     private static func getAccessDirectoryKey(for url: URL) -> String {
         return "AccessDirectory:\(url.path)"
     }
