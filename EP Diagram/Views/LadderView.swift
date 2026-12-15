@@ -756,11 +756,11 @@ final class LadderView: ScaledView {
     func deleteOrAddMark(position: CGPoint, cursorViewDelegate: CursorViewDelegate) {
         os_log("deleteMark(position:cursofViewDelegate:) - LadderView", log: OSLog.debugging, type: .debug)
         let tapLocationInLadder = getLocationInLadder(position: position)
-        // Don't allow adding or deleting marks in label area, though ok to have label double tap set active region.
-        guard tapLocationInLadder.specificLocation != .label else { return }
         // Also don't allow adding or deleting marks when tapping the gutter region (i.e. ladder region)
         guard tapLocationInLadder.specificLocation != .ladder else { return }
         activeRegion = tapLocationInLadder.region
+        // Don't allow adding or deleting marks in label area, though ok to have label double tap set active region.
+        guard tapLocationInLadder.specificLocation != .label else { return }
         if tapLocationInLadder.specificLocation == .mark {
             if let mark = tapLocationInLadder.mark {
                 undoablyDeleteMark(mark: mark)
